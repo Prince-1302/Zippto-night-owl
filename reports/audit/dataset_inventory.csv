@@ -1,0 +1,7 @@
+dataset,total_rows,total_columns,duplicate_rows,total_missing_values
+orders,340249,15,1133,299820
+customers,42000,3,0,0
+stores,28,3,0,0
+riders,240,2,0,0
+experiment,42000,3,0,0
+rider_cost,24,2,0,0

@@ -1,0 +1,4 @@
+order_status,order_count
+DELIVERED,321328
+REFUNDED,10128
+CANCELLED,8793
