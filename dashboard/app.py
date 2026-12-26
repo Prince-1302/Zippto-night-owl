@@ -1,0 +1,343 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.express as px
+import plotly.graph_objects as go
+from pathlib import Path
+
+# --------------------------------------------------
+# PAGE CONFIG & CUSTOM CSS
+# --------------------------------------------------
+st.set_page_config(
+    page_title="Zippto Night Owl | Executive Analytics",
+    page_icon="🦉",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+st.markdown("""
+<style>
+    .block-container { padding-top: 1.4rem; padding-bottom: 2rem; }
+    .hero-box {
+        background: linear-gradient(135deg, #141B2D 0%, #0F172A 60%, #062822 100%);
+        border: 1px solid #1E293B;
+        border-radius: 14px;
+        padding: 1.25rem 1.6rem;
+        margin-bottom: 1.2rem;
+    }
+    .hero-title { font-size: 1.85rem; font-weight: 700; color: #F8FAFC; margin: 0; }
+    .hero-sub { font-size: 0.95rem; color: #94A3B8; margin-top: 0.3rem; }
+    .kpi-card {
+        background: #141B2D;
+        border: 1px solid #1E293B;
+        border-radius: 12px;
+        padding: 1rem 1.1rem;
+        transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .kpi-card:hover { transform: translateY(-2px); border-color: #00D09C; }
+    .kpi-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: #94A3B8; }
+    .kpi-value { font-size: 1.55rem; font-weight: 700; color: #F8FAFC; margin-top: 0.25rem; }
+    .kpi-sub { font-size: 0.78rem; color: #64748B; margin-top: 0.2rem; }
+    .pos { color: #00D09C; }
+    .neg { color: #FF5A5F; }
+    .amber { color: #F59E0B; }
+</style>
+""", unsafe_allow_html=True)
+
+# Color palette
+PALETTE = {
+    "Night": "#F59E0B",
+    "Day": "#38BDF8",
+    "free_delivery": "#00D09C",
+    "control": "#64748B",
+    "pos": "#00D09C",
+    "neg": "#FF5A5F",
+}
+
+def style_fig(fig, height=360):
+    fig.update_layout(
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        height=height,
+        margin=dict(l=20, r=20, t=40, b=20),
+        font=dict(family="sans-serif", color="#CBD5E1"),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    )
+    fig.update_xaxes(showgrid=False, linecolor="#1E293B")
+    fig.update_yaxes(gridcolor="#1E293B", zerolinecolor="#334155")
+    return fig
+
+def kpi_card(label, value, sub="", val_class=""):
+    return f"""
+    <div class="kpi-card">
+        <div class="kpi-label">{label}</div>
+        <div class="kpi-value {val_class}">{value}</div>
+        <div class="kpi-sub">{sub}</div>
+    </div>
+    """
+
+# --------------------------------------------------
+# LOAD DATA
+# --------------------------------------------------
+@st.cache_data
+def load_all():
+    p = Path("data/processed")
+    r = Path("reports")
+
+    orders = pd.read_parquet(p / "orders_enriched.parquet")
+    exp = pd.read_csv(p / "experiment_assignment_cleaned.csv")
+    refunds = pd.read_csv(p / "refunds_linked.csv")
+
+    orders["created_at_ist"] = pd.to_datetime(orders["created_at_ist"], utc=True).dt.tz_convert("Asia/Kolkata")
+    refunds["created_at_ist"] = pd.to_datetime(refunds["created_at_ist"], utc=True).dt.tz_convert("Asia/Kolkata")
+
+    orders = orders.merge(exp[["customer_id", "experiment_group"]], on="customer_id", how="left")
+    orders["experiment_group"] = orders["experiment_group"].fillna("unassigned")
+    orders["week"] = orders["created_at_ist"].dt.to_period("W").astype(str)
+    orders["segment"] = np.where(orders["is_night"], "Night", "Day")
+    orders["hour_band"] = pd.cut(
+        orders["hour"],
+        bins=[-1, 3, 5, 11, 17, 21, 23],
+        labels=["00–03 (Night)", "04–05", "06–11", "12–17", "18–21", "22–23"]
+    ).astype(str)
+
+    refunds["segment"] = np.where(refunds["created_at_ist"].dt.hour.between(0, 3), "Night", "Day")
+
+    unit_econ = pd.read_csv(r / "unit_economics.csv") if (r / "unit_economics.csv").exists() else pd.DataFrame()
+    city_cm = pd.read_csv(r / "city_contribution.csv") if (r / "city_contribution.csv").exists() else pd.DataFrame()
+    exp_sum = pd.read_csv(r / "experiment_analysis.csv") if (r / "experiment_analysis.csv").exists() else pd.DataFrame()
+    exp_wk = pd.read_csv(r / "experiment_weekly_novelty.csv") if (r / "experiment_weekly_novelty.csv").exists() else pd.DataFrame()
+    answers = pd.read_csv(r / "answer_table.csv") if (r / "answer_table.csv").exists() else pd.DataFrame()
+    store_nights = pd.read_csv(r / "store_nights.csv") if (r / "store_nights.csv").exists() else pd.DataFrame()
+    clean_sum = pd.read_csv(r / "audit" / "cleaning_summary.csv") if (r / "audit" / "cleaning_summary.csv").exists() else pd.DataFrame()
+
+    return orders, refunds, unit_econ, city_cm, exp_sum, exp_wk, answers, store_nights, clean_sum
+
+orders, refunds, unit_econ, city_cm, exp_sum, exp_wk, answers, store_nights, clean_sum = load_all()
+
+# --------------------------------------------------
+# HERO HEADER
+# --------------------------------------------------
+st.markdown("""
+<div class="hero-box">
+    <div class="hero-title">🦉 Zippto Night Owl Analytics</div>
+    <div class="hero-sub">Late-Night Delivery (00:00–04:00 IST) Profitability, Unit Economics & Free-Delivery Experiment Readout</div>
+</div>
+""", unsafe_allow_html=True)
+
+# --------------------------------------------------
+# SIDEBAR FILTERS
+# --------------------------------------------------
+st.sidebar.markdown("## Filters")
+all_cities = sorted(orders["city"].dropna().unique())
+sel_cities = st.sidebar.multiselect("City", all_cities, default=all_cities)
+
+sel_segments = st.sidebar.multiselect("Time Segment", ["Night", "Day"], default=["Night", "Day"])
+
+all_bands = sorted(orders["hour_band"].dropna().unique())
+sel_bands = st.sidebar.multiselect("Hour Band (IST)", all_bands, default=all_bands)
+
+all_groups = sorted(orders["experiment_group"].dropna().unique())
+sel_groups = st.sidebar.multiselect("Experiment Group", all_groups, default=all_groups)
+
+all_weeks = sorted(orders["week"].dropna().unique())
+sel_weeks = st.sidebar.multiselect("Week", all_weeks, default=all_weeks)
+
+st.sidebar.markdown("---")
+st.sidebar.caption("Launch Date: **28 Sep 2026, 00:00 IST**  \nFixed Night Store Cost: **₹2,300/store/night**  \nPackaging: **₹7/order** · Gross Margin: **22%**")
+
+f = orders[
+    orders["city"].isin(sel_cities)
+    & orders["segment"].isin(sel_segments)
+    & orders["hour_band"].isin(sel_bands)
+    & orders["experiment_group"].isin(sel_groups)
+    & orders["week"].isin(sel_weeks)
+].copy()
+
+f_ref = refunds[
+    refunds["city"].isin(sel_cities)
+    & refunds["segment"].isin(sel_segments)
+].copy()
+
+# --------------------------------------------------
+# TOP KPI ROW
+# --------------------------------------------------
+total_orders = len(f)
+gross_gmv = f["gmv"].sum()
+net_gmv = gross_gmv + f_ref["gmv"].sum() if len(f_ref) else gross_gmv
+aov = f["gmv"].mean() if total_orders else 0
+ontime = f["is_on_time"].mean() * 100 if total_orders else 0
+var_cm = f["contribution_before_store"].mean() if total_orders else 0
+repeat_rate = (f.groupby("customer_id").size() >= 2).mean() * 100 if total_orders else 0
+
+c1, c2, c3, c4, c5, c6 = st.columns(6)
+c1.markdown(kpi_card("Delivered Orders", f"{total_orders:,}", f"{len(sel_cities)} cities active"), unsafe_allow_html=True)
+c2.markdown(kpi_card("Gross GMV", f"₹{gross_gmv/1e7:.2f} Cr", f"₹{gross_gmv:,.0f}"), unsafe_allow_html=True)
+c3.markdown(kpi_card("AOV", f"₹{aov:.0f}", "Avg order value"), unsafe_allow_html=True)
+c4.markdown(kpi_card("On-Time %", f"{ontime:.1f}%", "Within promised mins", "pos" if ontime >= 80 else "amber"), unsafe_allow_html=True)
+c5.markdown(kpi_card("Var. CM / Order", f"₹{var_cm:.1f}", "Before fixed store cost", "pos" if var_cm >= 0 else "neg"), unsafe_allow_html=True)
+c6.markdown(kpi_card("Repeat Rate", f"{repeat_rate:.1f}%", "Customers with 2+ orders", "pos"), unsafe_allow_html=True)
+
+st.markdown("<br>", unsafe_allow_html=True)
+
+# --------------------------------------------------
+# TABS
+# --------------------------------------------------
+t1, t2, t3, t4, t5 = st.tabs([
+    "Executive Overview",
+    "Unit Economics",
+    "Experiment Analysis",
+    "Customer & Refunds",
+    "12 Questions & Audit",
+])
+
+# --- TAB 1: EXECUTIVE OVERVIEW ---
+with t1:
+    col1, col2 = st.columns(2)
+    with col1:
+        st.subheader("Hourly Order Volume (IST)")
+        hourly = f.groupby(["hour", "segment"]).size().reset_index(name="orders")
+        fig_hr = px.bar(hourly, x="hour", y="orders", color="segment", color_discrete_map=PALETTE, barmode="stack")
+        fig_hr.update_xaxes(dtick=1)
+        st.plotly_chart(style_fig(fig_hr), use_container_width=True)
+
+    with col2:
+        st.subheader("Weekly Order Trend (Night vs Day)")
+        weekly = f.groupby(["week", "segment"]).size().reset_index(name="orders")
+        fig_wk = px.line(weekly, x="week", y="orders", color="segment", markers=True, color_discrete_map=PALETTE)
+        st.plotly_chart(style_fig(fig_wk), use_container_width=True)
+
+    st.subheader("City Performance Snapshot")
+    city_snap = f.groupby("city").agg(
+        orders=("order_id", "count"),
+        gross_gmv=("gmv", "sum"),
+        aov=("gmv", "mean"),
+        ontime_pct=("is_on_time", lambda s: s.mean() * 100),
+        var_cm_per_order=("contribution_before_store", "mean"),
+    ).reset_index()
+    st.dataframe(
+        city_snap.style.format({
+            "orders": "{:,}",
+            "gross_gmv": "₹{:,.0f}",
+            "aov": "₹{:.2f}",
+            "ontime_pct": "{:.2f}%",
+            "var_cm_per_order": "₹{:.2f}",
+        }),
+        use_container_width=True,
+    )
+
+# --- TAB 2: UNIT ECONOMICS ---
+with t2:
+    if not unit_econ.empty:
+        st.subheader("Night vs Day Unit Economics (Post-Launch, incl. Zero-Order Store Nights)")
+        st.dataframe(
+            unit_econ.style.format({
+                "orders": "{:,}",
+                "gmv": "₹{:,.0f}",
+                "net_revenue": "₹{:,.0f}",
+                "rider_cost": "₹{:,.0f}",
+                "packaging_cost": "₹{:,.0f}",
+                "store_fixed_cost": "₹{:,.0f}",
+                "total_contribution": "₹{:,.0f}",
+                "cm_per_order": "₹{:.2f}",
+            }),
+            use_container_width=True,
+        )
+
+    col_a, col_b = st.columns(2)
+    with col_a:
+        st.subheader("City Night CM / Order (incl. ₹2,300 Fixed Cost)")
+        if not city_cm.empty:
+            fig_cm = px.bar(
+                city_cm.sort_values("cm_per_order"),
+                x="cm_per_order", y="city", orientation="h",
+                color="cm_per_order",
+                color_continuous_scale=["#FF5A5F", "#F59E0B", "#00D09C"],
+                text_auto=".2f",
+            )
+            st.plotly_chart(style_fig(fig_cm), use_container_width=True)
+
+    with col_b:
+        st.subheader("Variable CM / Order by Hour Band")
+        hb = f.groupby("hour_band")["contribution_before_store"].mean().reset_index()
+        fig_hb = px.bar(
+            hb, x="hour_band", y="contribution_before_store",
+            color="contribution_before_store",
+            color_continuous_scale=["#FF5A5F", "#00D09C"],
+            text_auto=".1f",
+        )
+        st.plotly_chart(style_fig(fig_hb), use_container_width=True)
+
+    if not store_nights.empty:
+        zero_nights = int((store_nights["night_order_count"] == 0).sum())
+        st.info(f"Total Store-Nights tracked: **{len(store_nights):,}** · Zero-order store-nights retained in fixed cost: **{zero_nights:,}** (₹{zero_nights*2300:,.0f}).")
+
+# --- TAB 3: EXPERIMENT ANALYSIS ---
+with t3:
+    if not exp_sum.empty:
+        st.subheader("Free Delivery vs Control Group")
+        st.dataframe(
+            exp_sum.style.format({
+                "users": "{:,}",
+                "converted_users": "{:,}",
+                "conversion_rate": "{:.2%}",
+                "total_night_orders": "{:,.0f}",
+                "orders_per_user": "{:.4f}",
+                "avg_var_cm_per_user": "₹{:.2f}",
+            }),
+            use_container_width=True,
+        )
+
+    col_e1, col_e2 = st.columns(2)
+    with col_e1:
+        if not exp_sum.empty:
+            fig_exp = px.bar(
+                exp_sum, x="experiment_group", y="orders_per_user",
+                color="experiment_group", color_discrete_map=PALETTE, text_auto=".4f",
+                title="Night Orders per Assigned User"
+            )
+            st.plotly_chart(style_fig(fig_exp), use_container_width=True)
+
+    with col_e2:
+        if not exp_wk.empty:
+            wk_melt = exp_wk.melt(id_vars="week", var_name="experiment_group", value_name="orders")
+            fig_nov = px.line(
+                wk_melt, x="week", y="orders", color="experiment_group",
+                markers=True, color_discrete_map=PALETTE,
+                title="Weekly Novelty Effect Check"
+            )
+            st.plotly_chart(style_fig(fig_nov), use_container_width=True)
+
+# --- TAB 4: CUSTOMER & REFUNDS ---
+with t4:
+    c_r1, c_r2 = st.columns(2)
+    with c_r1:
+        st.subheader("Order Frequency Distribution")
+        freq = f.groupby("customer_id").size().clip(upper=10).value_counts().sort_index().reset_index()
+        freq.columns = ["orders_placed", "customers"]
+        fig_f = px.bar(freq, x="orders_placed", y="customers", color_discrete_sequence=["#00D09C"])
+        st.plotly_chart(style_fig(fig_f), use_container_width=True)
+
+    with c_r2:
+        st.subheader("Refunded GMV by City & Segment")
+        if len(f_ref):
+            rf = f_ref.groupby(["city", "segment"])["gmv"].sum().abs().reset_index(name="refunded_gmv")
+            fig_rf = px.bar(rf, x="city", y="refunded_gmv", color="segment", barmode="group", color_discrete_map=PALETTE)
+            st.plotly_chart(style_fig(fig_rf), use_container_width=True)
+
+    st.subheader("Drill-Down: Filtered Orders Sample (Top 100)")
+    st.dataframe(
+        f[["order_id", "city", "segment", "hour", "gmv", "discount", "delivery_fee", "delivered_minutes", "promised_minutes", "experiment_group", "contribution_before_store"]].head(100),
+        use_container_width=True,
+    )
+
+# --- TAB 5: 12 QUESTIONS & AUDIT ---
+with t5:
+    st.subheader("Official 12 Business Questions")
+    if not answers.empty:
+        st.dataframe(answers, use_container_width=True, hide_index=True)
+
+    st.subheader("Data Quality Audit Summary")
+    if not clean_sum.empty:
+        st.dataframe(clean_sum, use_container_width=True, hide_index=True)

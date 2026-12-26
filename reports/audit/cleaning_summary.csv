@@ -1,0 +1,2 @@
+raw_rows,raw_exact_duplicate_rows,raw_utc_stamped_rows,repeated_order_id_rows,repeated_order_id_groups,conflicting_order_ids,rows_after_equivalent_deduplication,business_rows_after_test_and_conflict_exclusion,duplicate_rows_removed
+340249,2155,102224,7404,3702,0,336547,335647,3702
