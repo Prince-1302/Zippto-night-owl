@@ -47,6 +47,34 @@ st.markdown("""
     .pos { color: #00D09C; }
     .neg { color: #FF5A5F; }
     .amber { color: #F59E0B; }
+
+    /* --- Yellow background for Live Data Chat inputs --- */
+    div[data-baseweb="select"] > div,
+    div[data-testid="stTextInput"] input {
+        background-color: #FEF08A !important;
+        color: #1E293B !important;
+        border: 1px solid #F59E0B !important;
+        border-radius: 10px !important;
+        font-weight: 500 !important;
+    }
+    div[data-baseweb="select"] span,
+    div[data-baseweb="select"] svg {
+        color: #1E293B !important;
+        fill: #1E293B !important;
+    }
+    div[data-testid="stTextInput"] input::placeholder {
+        color: #475569 !important;
+    }
+    /* --- Mobile & Laptop Responsiveness --- */
+    div[data-testid="stTabs"] button {
+        white-space: nowrap;
+    }
+    @media (max-width: 768px) {
+        .hero-box { flex-direction: column; align-items: flex-start; padding: 1rem; }
+        .hero-title { font-size: 1.4rem; }
+        .kpi-card { margin-bottom: 0.6rem; padding: 0.85rem; }
+        .kpi-value { font-size: 1.3rem; }
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -209,13 +237,14 @@ st.markdown("<br>", unsafe_allow_html=True)
 # --------------------------------------------------
 # TABS
 # --------------------------------------------------
-t1, t2, t3, t4, t5, t6 = st.tabs([
+t1, t2, t3, t4, t5, t6, t7 = st.tabs([
     "Executive Overview",
     "Unit Economics",
     "Experiment Analysis",
     "Customer & Refunds",
     "12 Questions & Audit",
-    "Bonus Analytics & Chat",
+    "Bonus Analytics",
+    "Live Data Chat",
 ])
 
 # --- TAB 1: EXECUTIVE OVERVIEW ---
@@ -368,7 +397,7 @@ with t5:
     if not clean_sum.empty:
         st.dataframe(clean_sum, use_container_width=True, hide_index=True)
 
-# --- TAB 6: BONUS ANALYTICS & ASK THE DATA (+30 PTS) ---
+# --- TAB 6: BONUS ANALYTICS (Bonus 1 & Bonus 2 only) ---
 with t6:
     st.subheader("Bonus 1: 4-Week Night Demand Forecast (By City)")
     st.caption("Method: Last-4-week weighted moving average with linear slope damping and ±12% empirical uncertainty band.")
@@ -399,16 +428,24 @@ with t6:
 
         fc_df = pd.DataFrame(forecast_rows)
         actual_plot = wk_city.rename(columns={"actual_orders": "predicted_orders"}).assign(type="Actual")
-        combined_fc = pd.concat([actual_plot[["week", "city", "predicted_orders", "type"]], fc_df[["week", "city", "predicted_orders", "type"]]], ignore_index=True)
+        combined_fc = pd.concat(
+            [actual_plot[["week", "city", "predicted_orders", "type"]], fc_df[["week", "city", "predicted_orders", "type"]]],
+            ignore_index=True
+        )
 
         fig_fc = px.line(
             combined_fc, x="week", y="predicted_orders", color="city", line_dash="type",
             markers=True, title="Actual vs 4-Week Night Order Forecast by City"
         )
         st.plotly_chart(style_fig(fig_fc, height=380), use_container_width=True)
-        st.dataframe(fc_df[["week", "city", "predicted_orders", "lower_bound", "upper_bound"]], use_container_width=True, hide_index=True)
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.dataframe(
+            fc_df[["week", "city", "predicted_orders", "lower_bound", "upper_bound"]],
+            use_container_width=True, hide_index=True
+        )
 
-    st.markdown("---")
+    st.markdown("<br><hr><br>", unsafe_allow_html=True)
+
     st.subheader("Bonus 2: Do Night Customers Order More During the Day?")
     st.caption("Observational comparison of daytime ordering frequency (post-launch) between Night-Active and Day-Only customers. Note: Correlation does not imply causation.")
 
@@ -427,7 +464,7 @@ with t6:
         avg_day_gmv=("day_gmv", "mean"),
     ).reset_index()
 
-    bcol1, bcol2 = st.columns(2)
+    bcol1, bcol2 = st.columns([1, 1.1])
     with bcol1:
         st.dataframe(
             cohort_summary.style.format({
@@ -444,11 +481,16 @@ with t6:
             color_discrete_sequence=["#00D09C", "#38BDF8"], text_auto=".2f",
             title="Avg Daytime Orders per Customer"
         )
-        st.plotly_chart(style_fig(fig_coh, height=300), use_container_width=True)
+        st.plotly_chart(style_fig(fig_coh, height=310), use_container_width=True)
 
-    st.markdown("---")
-    st.subheader("Bonus 3: Ask the Data (Live Verified Queries)")
-    st.caption("Ask a question below — answers are computed directly from your cleaned analytical tables.")
+# --- TAB 7: LIVE DATA CHAT (Dedicated Ask the Data Tab) ---
+with t7:
+    st.subheader("Live Data Chat")
+    st.caption("Ask a question below — every answer is computed live from your cleaned analytical tables.")
+
+    post_launch_ts = pd.Timestamp("2026-09-28 00:00:00", tz="Asia/Kolkata")
+    post_all = orders[orders["created_at_ist"] >= post_launch_ts].copy()
+    night_hist = post_all[post_all["is_night"]].copy()
 
     sample_q = st.selectbox(
         "Quick sample questions:",
@@ -461,7 +503,12 @@ with t6:
             "What is the break-even orders per store per night?",
         ],
     )
-    user_q = st.text_input("Your question:", value="" if sample_q == "Type your own below..." else sample_q)
+    st.markdown("<br>", unsafe_allow_html=True)
+    user_q = st.text_input(
+        "Your question:",
+        value="" if sample_q == "Type your own below..." else sample_q,
+        placeholder="e.g., Which city has the lowest night margin?"
+    )
 
     if user_q:
         q = user_q.lower()
