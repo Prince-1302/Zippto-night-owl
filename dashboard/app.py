@@ -10,38 +10,20 @@ from pathlib import Path
 # --------------------------------------------------
 st.set_page_config(
     page_title="Zippto Night Owl | Executive Analytics",
-    page_icon="🦉",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 st.markdown("""
-<style>
-    .block-container { padding-top: 1.4rem; padding-bottom: 2rem; }
-    .hero-box {
-        background: linear-gradient(135deg, #141B2D 0%, #0F172A 60%, #062822 100%);
-        border: 1px solid #1E293B;
-        border-radius: 14px;
-        padding: 1.25rem 1.6rem;
-        margin-bottom: 1.2rem;
-    }
-    .hero-title { font-size: 1.85rem; font-weight: 700; color: #F8FAFC; margin: 0; }
-    .hero-sub { font-size: 0.95rem; color: #94A3B8; margin-top: 0.3rem; }
-    .kpi-card {
-        background: #141B2D;
-        border: 1px solid #1E293B;
-        border-radius: 12px;
-        padding: 1rem 1.1rem;
-        transition: transform 0.15s ease, border-color 0.15s ease;
-    }
-    .kpi-card:hover { transform: translateY(-2px); border-color: #00D09C; }
-    .kpi-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: #94A3B8; }
-    .kpi-value { font-size: 1.55rem; font-weight: 700; color: #F8FAFC; margin-top: 0.25rem; }
-    .kpi-sub { font-size: 0.78rem; color: #64748B; margin-top: 0.2rem; }
-    .pos { color: #00D09C; }
-    .neg { color: #FF5A5F; }
-    .amber { color: #F59E0B; }
-</style>
+<div class="hero-box" style="display:flex; align-items:center; gap:16px;">
+    <div style="width:46px; height:46px; border-radius:12px; background:linear-gradient(135deg,#00D09C,#059669); display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 4px 14px rgba(0,208,156,0.28);">
+        <span style="font-size:24px; font-weight:800; color:#0B0F19; letter-spacing:-0.05em;">Z</span>
+    </div>
+    <div>
+        <div class="hero-title">Zippto Night Owl Analytics</div>
+        <div class="hero-sub">Late-Night Delivery (00:00–04:00 IST) Profitability, Unit Economics &amp; Free-Delivery Experiment Readout</div>
+    </div>
+</div>
 """, unsafe_allow_html=True)
 
 # Color palette
@@ -130,6 +112,9 @@ st.markdown("""
 # SIDEBAR FILTERS
 # --------------------------------------------------
 st.sidebar.markdown("## Filters")
+
+post_launch_only = st.sidebar.toggle("Post-Launch Only (28 Sep+)", value=False)
+
 all_cities = sorted(orders["city"].dropna().unique())
 sel_cities = st.sidebar.multiselect("City", all_cities, default=all_cities)
 
@@ -142,22 +127,25 @@ all_groups = sorted(orders["experiment_group"].dropna().unique())
 sel_groups = st.sidebar.multiselect("Experiment Group", all_groups, default=all_groups)
 
 all_weeks = sorted(orders["week"].dropna().unique())
-sel_weeks = st.sidebar.multiselect("Week", all_weeks, default=all_weeks)
+wk_start, wk_end = st.sidebar.select_slider(
+    "Week Range",
+    options=all_weeks,
+    value=(all_weeks[0], all_weeks[-1]),
+)
+sel_weeks = [w for w in all_weeks if wk_start <= w <= wk_end]
 
-st.sidebar.markdown("---")
-st.sidebar.caption("Launch Date: **28 Sep 2026, 00:00 IST**  \nFixed Night Store Cost: **₹2,300/store/night**  \nPackaging: **₹7/order** · Gross Margin: **22%**")
+if post_launch_only:
+    launch_ts = pd.Timestamp("2026-09-28 00:00:00", tz="Asia/Kolkata")
+    f = orders[orders["created_at_ist"] >= launch_ts]
+else:
+    f = orders
 
-f = orders[
-    orders["city"].isin(sel_cities)
-    & orders["segment"].isin(sel_segments)
-    & orders["hour_band"].isin(sel_bands)
-    & orders["experiment_group"].isin(sel_groups)
-    & orders["week"].isin(sel_weeks)
-].copy()
-
-f_ref = refunds[
-    refunds["city"].isin(sel_cities)
-    & refunds["segment"].isin(sel_segments)
+f = f[
+    f["city"].isin(sel_cities)
+    & f["segment"].isin(sel_segments)
+    & f["hour_band"].isin(sel_bands)
+    & f["experiment_group"].isin(sel_groups)
+    & f["week"].isin(sel_weeks)
 ].copy()
 
 # --------------------------------------------------
