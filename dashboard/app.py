@@ -30,16 +30,20 @@ st.markdown("""
     .hero-title { font-size: 1.85rem; font-weight: 700; color: #F8FAFC; margin: 0; }
     .hero-sub { font-size: 0.95rem; color: #94A3B8; margin-top: 0.25rem; }
     .kpi-card {
-        background: #141B2D;
-        border: 1px solid #1E293B;
+        background: linear-gradient(145deg, #2A1F18 0%, #1F1713 100%);
+        border: 1px solid rgba(251, 146, 60, 0.35);
         border-radius: 12px;
         padding: 1rem 1.1rem;
-        transition: transform 0.15s ease, border-color 0.15s ease;
+        transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .kpi-card:hover { transform: translateY(-2px); border-color: #00D09C; }
-    .kpi-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: #94A3B8; }
-    .kpi-value { font-size: 1.55rem; font-weight: 700; color: #F8FAFC; margin-top: 0.25rem; }
-    .kpi-sub { font-size: 0.78rem; color: #64748B; margin-top: 0.2rem; }
+    .kpi-card:hover {
+        transform: translateY(-2px);
+        border-color: #FB923C;
+        box-shadow: 0 6px 20px rgba(251, 146, 60, 0.18);
+    }
+    .kpi-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: #FDBA74; }
+    .kpi-value { font-size: 1.55rem; font-weight: 700; color: #FFF7ED; margin-top: 0.25rem; }
+    .kpi-sub { font-size: 0.78rem; color: #CBD5E1; margin-top: 0.2rem; }
     .pos { color: #00D09C; }
     .neg { color: #FF5A5F; }
     .amber { color: #F59E0B; }
